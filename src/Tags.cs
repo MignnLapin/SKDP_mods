@@ -34,15 +34,20 @@ namespace RatStatBorders
 
         /// <summary>
         /// 该老鼠某项性状当前显示的表达值（tooltip 里的数值）。
-        /// 缺项或读不到时返回 null，调用方会把它排除出该项的比较。
+        /// 缺项、读不到、或游戏返回 0（表示性状未初始化）时返回 null，
+        /// 调用方会把它排除出该项的比较。
         /// </summary>
         internal static float? Expressed(GameItem item, string traitId)
         {
             if (item == null || string.IsNullOrEmpty(traitId)) return null;
+
+            // GetExpressedValue 在缺少等位基因时会返回 0 并打警告，提前挡掉避免刷日志
+            if (!Enabled(item, traitId + GeneticHelper.ALLELE_A_SUFFIX)) return null;
+
             try
             {
                 float value = GeneticHelper.GetExpressedValue(item, traitId);
-                if (float.IsNaN(value) || float.IsInfinity(value)) return null;
+                if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0f) return null;
                 return value;
             }
             catch
