@@ -28,16 +28,18 @@
 ## 安装
 
 1. 关闭游戏。
-2. 把 `RatStatBorders` 文件夹整个放进游戏目录的 `Mods` 里：
-   `Probably Stolen/Mods/RatStatBorders/manifest.xml`、`RatStatBorders.dll`。
-3. 启动游戏，在主菜单的 Mods 菜单里启用本模组，然后重启游戏。
+2. 在游戏目录的 `Mods` 里新建文件夹 `RatStatBorders`。
+3. 把 `manifest.xml` 和 `RatStatBorders.dll` 放进该文件夹，形成
+   `Probably Stolen/Mods/RatStatBorders/manifest.xml` 与 `RatStatBorders.dll`。
+4. 启动游戏，在主菜单的 Mods 菜单里启用本模组，然后重启游戏。
+
+> 本仓库 / Release 压缩包提供的是源码与清单，不附带 DLL；DLL 需要用下面的步骤在本机构建。
 
 ## 从源码构建
 
-需要 .NET SDK 6.0 或更高版本，以及一份用于引用的游戏本体。
+需要 .NET SDK 6.0 或更高版本，以及一份用于引用的游戏本体。在仓库根目录执行：
 
 ```bash
-cd RatStatBorders
 dotnet build -c Release -p:GameDir="/path/to/Probably Stolen"
 ```
 
