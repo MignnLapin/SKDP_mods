@@ -5,8 +5,9 @@ using UnityEngine;
 namespace RatStatBorders
 {
     /// <summary>
-    /// 每秒钟重新比较一次所有存活老鼠，并在每只“某项最优”的老鼠图标周围画边框。
+    /// 每两秒重新比较一次所有存活老鼠（公母分开），并在每只“某项最优”的老鼠图标周围画边框。
     /// 边框是挂在物品图标根节点下的 TreeNodeRender 节点，随图标一起移动/销毁。
+    /// 左上角按钮可随时开关整个功能。
     /// </summary>
     public sealed class BorderOverlay : MonoBehaviour
     {
@@ -27,21 +28,48 @@ namespace RatStatBorders
         private readonly Vector3[] _corners = new Vector3[4];
         private float _scanTimer;
         private float _placeTimer;
+        private bool _enabled = true;
+        private bool _dirty = true;
 
         internal void Initialize(ModLog log)
         {
             _log = log;
         }
 
+        private void OnGUI()
+        {
+            // 只在进入店铺（有存档）时显示按钮，避免出现在主菜单上
+            try { if (EmporiumEntry.Instance == null) return; }
+            catch { return; }
+
+            var rect = new Rect(10f, 10f, 150f, 28f);
+            if (GUI.Button(rect, _enabled ? "Rat borders: ON" : "Rat borders: OFF"))
+            {
+                _enabled = !_enabled;
+                if (_enabled)
+                {
+                    _dirty = true;
+                }
+                else
+                {
+                    _dirty = false;
+                    DestroyAll();
+                }
+            }
+        }
+
         private void Update()
         {
+            if (!_enabled) return;
+
             float dt = Time.unscaledDeltaTime;
             _scanTimer += dt;
             _placeTimer += dt;
 
-            if (_scanTimer >= ScanInterval)
+            if (_dirty || _scanTimer >= ScanInterval)
             {
                 _scanTimer = 0f;
+                _dirty = false;
                 try { Rescan(); }
                 catch (Exception ex) { Warn("rescan", ex); }
             }

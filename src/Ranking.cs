@@ -2,12 +2,19 @@ using System.Collections.Generic;
 
 namespace RatStatBorders
 {
+    internal enum RatSex
+    {
+        Male = 0,
+        Female = 1,
+    }
+
     /// <summary>一只参与比较的老鼠。Element 是它在界面上的图标，可能为 null（不在当前界面）。</summary>
     internal sealed class RatRecord
     {
         internal GameItem Item;
         internal GameItemElement Element;
         internal int UniqueId;
+        internal RatSex Sex;
         internal readonly float?[] Values = new float?[Stats.All.Length];
         internal readonly List<int> BestStats = new List<int>();
     }
@@ -25,10 +32,14 @@ namespace RatStatBorders
                 GameItem item = owned[i];
                 if (!Tags.IsLiveAnimal(item)) continue;
 
+                RatSex? sex = Tags.Sex(item);
+                if (!sex.HasValue) continue;
+
                 var rat = new RatRecord
                 {
                     Item = item,
                     Element = item as GameItemElement,
+                    Sex = sex.Value,
                 };
 
                 int readable = 0;
@@ -50,24 +61,35 @@ namespace RatStatBorders
             return rats;
         }
 
-        /// <summary>为每项数值选出唯一的最优个体，把项号记进 BestStats。</summary>
+        /// <summary>
+        /// 为每项数值、每个性别各选出一只最优个体，把项号记进 BestStats。
+        /// 公母分开比较，因此同一项最多有公、母两只老鼠拿到边框。
+        /// </summary>
         internal static void Rank(List<RatRecord> rats)
         {
             if (rats == null || rats.Count == 0) return;
 
+            const int sexCount = 2;
+            var best = new RatRecord[Stats.All.Length, sexCount];
+
             for (int s = 0; s < Stats.All.Length; s++)
             {
-                RatRecord best = null;
                 for (int i = 0; i < rats.Count; i++)
                 {
                     RatRecord candidate = rats[i];
                     if (!candidate.Values[s].HasValue) continue;
-                    if (best == null || Better(s, candidate, best) > 0)
-                        best = candidate;
-                }
 
-                if (best != null) best.BestStats.Add(s);
+                    int sex = (int)candidate.Sex;
+                    RatRecord incumbent = best[s, sex];
+                    if (incumbent == null || Better(s, candidate, incumbent) > 0)
+                        best[s, sex] = candidate;
+                }
             }
+
+            for (int s = 0; s < Stats.All.Length; s++)
+                for (int sex = 0; sex < sexCount; sex++)
+                    if (best[s, sex] != null)
+                        best[s, sex].BestStats.Add(s);
         }
 
         /// <summary>

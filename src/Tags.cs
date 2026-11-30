@@ -32,6 +32,29 @@ namespace RatStatBorders
             }
         }
 
+        /// <summary>读取老鼠性别（ANIMAL_SEXE_TAG 的字符串值），读不到返回 null。</summary>
+        internal static RatSex? Sex(GameItem item)
+        {
+            if (item == null) return null;
+            try
+            {
+                if (item.modifiedState == null || item.modifiedState.dict == null) return null;
+
+                TagState tag;
+                if (!item.modifiedState.dict.TryGetValue(HusbandryHelper.ANIMAL_SEXE_TAG, out tag) || tag == null)
+                    return null;
+
+                string sex = tag.GetString();
+                if (sex == HusbandryHelper.MALE) return RatSex.Male;
+                if (sex == HusbandryHelper.FEMALE) return RatSex.Female;
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         /// <summary>
         /// 该老鼠某项性状当前显示的表达值（tooltip 里的数值）。
         /// 缺项、读不到、或游戏返回 0（表示性状未初始化）时返回 null，
