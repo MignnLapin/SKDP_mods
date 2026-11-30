@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Manifest>
+  <ID>rat_stat_borders</ID>
+  <Name>鼠鼠最优数值边框 / Rat Stat Borders</Name>
+  <Author>RatStatBorders</Author>
+  <ModVersion>1.0.0</ModVersion>
+  <Description>比较所有存活老鼠的六项数值，在每项数值最优的个体图标周围画上对应颜色的边框；同一只老鼠多项最优时，边框按上下分段着色。</Description>
+  <GameVersions>
+    <Version>1.0.0</Version>
+  </GameVersions>
+  <Prerequisites />
+  <Assemblies>
+    <Assembly>RatStatBorders.dll</Assembly>
+  </Assemblies>
+  <Capabilities />
+</Manifest>

@@ -1,0 +1,54 @@
+using System;
+
+namespace RatStatBorders
+{
+    /// <summary>
+    /// 对 GameItem 标签的只读访问。所有读取都直接查标签字典，
+    /// 不调用 GetTagReadonly（缺键时它会给物品补一个 disabled 标签）。
+    /// </summary>
+    internal static class Tags
+    {
+        /// <summary>活着的老鼠：带动物标签，且没有死亡标签。</summary>
+        internal static bool IsLiveAnimal(GameItem item)
+        {
+            return item != null
+                && Enabled(item, HusbandryHelper.ANIMAL_ITEM_TAG)
+                && !Enabled(item, HusbandryHelper.ANIMAL_IS_DEAD_TAG);
+        }
+
+        internal static bool Enabled(GameItem item, string key)
+        {
+            if (item == null || string.IsNullOrEmpty(key)) return false;
+            try
+            {
+                TagState tag;
+                if (item.modifiedState == null || item.modifiedState.dict == null) return false;
+                if (!item.modifiedState.dict.TryGetValue(key, out tag) || tag == null) return false;
+                return tag.valueEnabled;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 该老鼠某项性状当前显示的表达值（tooltip 里的数值）。
+        /// 缺项或读不到时返回 null，调用方会把它排除出该项的比较。
+        /// </summary>
+        internal static float? Expressed(GameItem item, string traitId)
+        {
+            if (item == null || string.IsNullOrEmpty(traitId)) return null;
+            try
+            {
+                float value = GeneticHelper.GetExpressedValue(item, traitId);
+                if (float.IsNaN(value) || float.IsInfinity(value)) return null;
+                return value;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+}

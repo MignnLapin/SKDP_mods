@@ -1,0 +1,60 @@
+# 鼠鼠最优数值边框（Rat Stat Borders）
+
+《深空当铺：可能是偷的》（Probably Stolen）的玩家模组。使用游戏正式版原生模组格式，不需要 MelonLoader。
+
+## 功能
+
+比较存档里所有**存活**老鼠的六项数值，把每项数值最优的那只老鼠的图标用对应颜色的边框圈出来：
+
+| 数值 | 边框颜色 | 方向 |
+| --- | --- | --- |
+| 生长速度 | 橙 | 越高越好 |
+| 预期产仔数 | 黄 | 越高越好 |
+| 免疫力 | 绿 | 越高越好 |
+| 饥饿速度 | 青 | 越低越好 |
+| 寿命 | 蓝 | 越高越好 |
+| 最大健康值 | 紫 | 越高越好 |
+
+- 数值取游戏 tooltip 里显示的**表达值**（`GeneticHelper.GetExpressedValue`），不是单条等位基因。
+- 每项数值只会有一只老鼠拿到边框，不会出现并列第一。
+- 同一只老鼠有多项最优时，边框按上表顺序从上到下分成多条色带。
+- 老鼠死亡或不再是最优后，边框会自动撤掉；新出生/买入的老鼠最多约 2 秒内参与比较。
+
+## 并列时怎么选
+
+某一项数值相同时，按上表顺序继续比较其余五项（饥饿速度仍然越低越好）。
+六项全部相同才用物品唯一 ID 做最后兜底，保证每项只有一只老鼠被标出。
+
+## 安装
+
+1. 关闭游戏。
+2. 把 `RatStatBorders` 文件夹整个放进游戏目录的 `Mods` 里：
+   `Probably Stolen/Mods/RatStatBorders/manifest.xml`、`RatStatBorders.dll`。
+3. 启动游戏，在主菜单的 Mods 菜单里启用本模组，然后重启游戏。
+
+## 从源码构建
+
+需要 .NET SDK 6.0 或更高版本，以及一份用于引用的游戏本体。
+
+```bash
+cd RatStatBorders
+dotnet build -c Release -p:GameDir="/path/to/Probably Stolen"
+```
+
+也可以先设置环境变量 `PS_GAME_DIR` 指向游戏根目录（含 `Probably Stolen.exe`）。
+构建产物：
+
+```
+bin/Release/netstandard2.1/RatStatBorders.dll
+```
+
+把该 DLL 和 `manifest.xml` 一起放进 `Mods/RatStatBorders/`。
+
+## 实现说明 / 已知限制
+
+- 比较范围是 `EmporiumEntry.GetAllOwnedItems()` 里所有带动物标签且未死亡的物品，
+  包括笼子、背包、仓库等处的老鼠。
+- 边框画在物品图标上；只有当前界面上可见的个体才会出现边框，放在关闭窗口里的老鼠只参与比较。
+- 边框是运行时创建的额外渲染节点，不修改存档、不修改物品数值。
+- 依赖游戏类型：`HusbandryHelper`、`GeneticHelper`、`EmporiumEntry`、`GameItemElement`、`TreeNodeRender`。
+  如果游戏大版本改了这些类型，需要相应更新。
