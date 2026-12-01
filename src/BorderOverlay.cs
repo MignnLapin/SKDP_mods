@@ -1,19 +1,30 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace RatStatBorders
 {
     /// <summary>
     /// 每两秒重新比较一次所有存活老鼠（公母分开），并在每只“某项最优”的老鼠图标周围画边框。
     /// 边框是挂在物品图标根节点下的 TreeNodeRender 节点，随图标一起移动/销毁。
-    /// 左上角按钮可随时开关整个功能。
+    /// 店铺墙壁上有一个可点击按钮，循环切换 单只最优 / 全部并列最高 / 关闭。
     /// </summary>
     public sealed class BorderOverlay : MonoBehaviour
     {
+        private enum BorderMode
+        {
+            Single = 0,
+            AllTies = 1,
+            Off = 2,
+        }
+
         private const float ScanInterval = 2.0f;    // 重新比较的间隔
         private const float PlaceInterval = 0.15f;  // 跟随图标位置刷新的间隔
         private const float Thickness = 3f;         // 边框粗细（屏幕像素）
+
+        private const float ButtonHeightFraction = 0.05f; // 按钮高度占墙壁高度的比例
+        private const float ButtonAspect = 4.0f;          // 按钮宽高比
 
         private sealed class BorderSet
         {
@@ -26,41 +37,36 @@ namespace RatStatBorders
         private readonly List<BorderSet> _sets = new List<BorderSet>();
         private readonly HashSet<string> _warned = new HashSet<string>();
         private readonly Vector3[] _corners = new Vector3[4];
+
         private float _scanTimer;
         private float _placeTimer;
-        private bool _enabled = true;
         private bool _dirty = true;
+        private BorderMode _mode = BorderMode.Single;
+
+        private GameObject _buttonGo;
+        private GameObject _buttonBgGo;
+        private TextMesh _buttonText;
+        private Bounds _buttonBounds;
 
         internal void Initialize(ModLog log)
         {
             _log = log;
         }
 
-        private void OnGUI()
-        {
-            // 只在进入店铺（有存档）时显示按钮，避免出现在主菜单上
-            try { if (EmporiumEntry.Instance == null) return; }
-            catch { return; }
-
-            var rect = new Rect(10f, 10f, 150f, 28f);
-            if (GUI.Button(rect, _enabled ? "Rat borders: ON" : "Rat borders: OFF"))
-            {
-                _enabled = !_enabled;
-                if (_enabled)
-                {
-                    _dirty = true;
-                }
-                else
-                {
-                    _dirty = false;
-                    DestroyAll();
-                }
-            }
-        }
-
         private void Update()
         {
-            if (!_enabled) return;
+            EnsureButton();
+
+            if (!PlaceButton())
+            {
+                if (_sets.Count > 0) DestroyAll();
+                _dirty = true;
+                return;
+            }
+
+            HandleClick();
+
+            if (_mode == BorderMode.Off) return;
 
             float dt = Time.unscaledDeltaTime;
             _scanTimer += dt;
@@ -85,6 +91,265 @@ namespace RatStatBorders
         private void OnDestroy()
         {
             DestroyAll();
+            if (_buttonGo != null)
+            {
+                try { Destroy(_buttonGo); }
+                catch { }
+                _buttonGo = null;
+            }
+        }
+
+        // ---------- 墙壁按钮 ----------
+
+        private void EnsureButton()
+        {
+            if (_buttonGo != null) return;
+
+            try
+            {
+                _buttonGo = new GameObject("RatStatBorders_WallButton");
+                _buttonGo.transform.SetParent(transform, false);
+
+                _buttonBgGo = new GameObject("Background");
+                _buttonBgGo.transform.SetParent(_buttonGo.transform, false);
+                SpriteRenderer renderer = _buttonBgGo.AddComponent<SpriteRenderer>();
+                renderer.sprite = CreateWhiteSprite();
+                renderer.color = ModeColor(_mode);
+
+                GameObject textGo = new GameObject("Label");
+                textGo.transform.SetParent(_buttonGo.transform, false);
+                textGo.AddComponent<MeshRenderer>();
+                _buttonText = textGo.AddComponent<TextMesh>();
+                _buttonText.font = LoadFont();
+                _buttonText.fontSize = 0;
+                _buttonText.characterSize = 1f;
+                _buttonText.anchor = TextAnchor.MiddleCenter;
+                _buttonText.alignment = TextAlignment.Center;
+                _buttonText.color = new Color(0.05f, 0.05f, 0.05f);
+                _buttonText.text = ModeLabel(_mode);
+
+                _buttonGo.SetActive(false);
+            }
+            catch (Exception ex)
+            {
+                Warn("button", ex);
+                _buttonGo = null;
+            }
+        }
+
+        /// <summary>把按钮放到店铺墙壁上；墙壁不存在时隐藏并返回 false。</summary>
+        private bool PlaceButton()
+        {
+            if (_buttonGo == null) return false;
+
+            StoreUIManager manager = null;
+            try { manager = StoreUIManager.Instance; }
+            catch { manager = null; }
+
+            SpriteRenderer wall = manager != null ? manager.wallRenderer : null;
+            if (wall == null || !wall.gameObject.activeInHierarchy)
+            {
+                if (_buttonGo.activeSelf) _buttonGo.SetActive(false);
+                return false;
+            }
+
+            Bounds bounds = wall.bounds;
+            if (bounds.size.x <= 0f || bounds.size.y <= 0f) return false;
+
+            if (!_buttonGo.activeSelf) _buttonGo.SetActive(true);
+
+            float height = Mathf.Max(bounds.size.y * ButtonHeightFraction, 0.05f);
+            float width = height * ButtonAspect;
+
+            Camera camera = GetCamera();
+            Vector3 anchor;
+            if (camera != null)
+            {
+                float depth = Mathf.Abs(camera.transform.position.z - bounds.center.z);
+                int areaX = 0, areaY = 0, areaWidth = 0, areaHeight = 0;
+                try
+                {
+                    areaX = LetterboxManager.GameAreaX;
+                    areaY = LetterboxManager.GameAreaY;
+                    areaWidth = LetterboxManager.GameAreaWidth;
+                    areaHeight = LetterboxManager.GameAreaHeight;
+                }
+                catch { }
+
+                Vector3 world;
+                if (areaWidth > 0 && areaHeight > 0)
+                {
+                    world = camera.ScreenToWorldPoint(new Vector3(
+                        areaX + areaWidth * 0.07f,
+                        areaY + areaHeight * 0.78f,
+                        depth));
+                }
+                else
+                {
+                    world = camera.ViewportToWorldPoint(new Vector3(0.07f, 0.78f, depth));
+                }
+
+                float x = Mathf.Clamp(world.x,
+                    bounds.min.x + bounds.size.x * 0.03f,
+                    bounds.max.x - bounds.size.x * 0.03f);
+                float y = Mathf.Clamp(world.y,
+                    bounds.min.y + bounds.size.y * 0.05f,
+                    bounds.max.y - bounds.size.y * 0.05f);
+                anchor = new Vector3(x, y, bounds.center.z);
+            }
+            else
+            {
+                anchor = new Vector3(
+                    bounds.min.x + bounds.size.x * 0.10f,
+                    bounds.max.y - bounds.size.y * 0.20f,
+                    bounds.center.z);
+            }
+
+            _buttonGo.transform.position = anchor;
+            _buttonGo.transform.localScale = Vector3.one;
+
+            // 跟墙壁同层，确保墙壁所在的摄像机也能看到按钮
+            int layer = wall.gameObject.layer;
+            _buttonGo.layer = layer;
+            if (_buttonBgGo != null) _buttonBgGo.layer = layer;
+            if (_buttonText != null) _buttonText.gameObject.layer = layer;
+
+            if (_buttonBgGo != null)
+                _buttonBgGo.transform.localScale = new Vector3(width, height, 1f);
+
+            if (_buttonText != null)
+            {
+                float textScale = height * 0.42f;
+                _buttonText.transform.localScale = new Vector3(textScale, textScale, 1f);
+                _buttonText.transform.localPosition = Vector3.zero;
+            }
+
+            _buttonBounds = new Bounds(anchor, new Vector3(width, height, 0.2f));
+
+            if (_buttonBgGo != null)
+            {
+                SpriteRenderer renderer = _buttonBgGo.GetComponent<SpriteRenderer>();
+                if (renderer != null)
+                {
+                    renderer.sortingLayerID = wall.sortingLayerID;
+                    renderer.sortingOrder = wall.sortingOrder + 20;
+                }
+            }
+
+            if (_buttonText != null)
+            {
+                MeshRenderer renderer = _buttonText.GetComponent<MeshRenderer>();
+                if (renderer != null)
+                {
+                    renderer.sortingLayerID = wall.sortingLayerID;
+                    renderer.sortingOrder = wall.sortingOrder + 21;
+                }
+            }
+
+            return true;
+        }
+
+        private void HandleClick()
+        {
+            if (!Input.GetMouseButtonDown(0)) return;
+
+            try
+            {
+                if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+                    return;
+            }
+            catch { }
+
+            Camera camera = GetCamera();
+            if (camera == null) return;
+
+            Vector3 mouse = Input.mousePosition;
+            float depth = Mathf.Abs(camera.transform.position.z - _buttonBounds.center.z);
+            Vector3 world = camera.ScreenToWorldPoint(new Vector3(mouse.x, mouse.y, depth));
+            Vector3 point = new Vector3(world.x, world.y, _buttonBounds.center.z);
+            if (!_buttonBounds.Contains(point)) return;
+
+            ToggleMode();
+        }
+
+        private static Camera GetCamera()
+        {
+            Camera camera = Camera.main;
+            if (camera != null) return camera;
+
+            try
+            {
+                Camera[] cameras = Camera.allCameras;
+                if (cameras != null && cameras.Length > 0) return cameras[0];
+            }
+            catch { }
+
+            return null;
+        }
+
+        private void ToggleMode()
+        {
+            if (_mode == BorderMode.Single) _mode = BorderMode.AllTies;
+            else if (_mode == BorderMode.AllTies) _mode = BorderMode.Off;
+            else _mode = BorderMode.Single;
+
+            ApplyModeVisual();
+
+            if (_mode == BorderMode.Off)
+            {
+                _dirty = false;
+                DestroyAll();
+            }
+            else
+            {
+                _dirty = true;
+            }
+        }
+
+        private void ApplyModeVisual()
+        {
+            if (_buttonBgGo != null)
+            {
+                SpriteRenderer renderer = _buttonBgGo.GetComponent<SpriteRenderer>();
+                if (renderer != null) renderer.color = ModeColor(_mode);
+            }
+
+            if (_buttonText != null)
+                _buttonText.text = ModeLabel(_mode);
+        }
+
+        private static string ModeLabel(BorderMode mode)
+        {
+            if (mode == BorderMode.Off) return "OFF";
+            return mode == BorderMode.AllTies ? "ALL" : "BEST";
+        }
+
+        private static Color ModeColor(BorderMode mode)
+        {
+            if (mode == BorderMode.Off) return new Color(0.65f, 0.65f, 0.65f);
+            if (mode == BorderMode.AllTies) return new Color(0.98f, 0.82f, 0.20f);
+            return new Color(0.25f, 0.80f, 0.35f);
+        }
+
+        private static Font LoadFont()
+        {
+            try
+            {
+                Font font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                if (font != null) return font;
+            }
+            catch { }
+
+            try { return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); }
+            catch { return null; }
+        }
+
+        private static Sprite CreateWhiteSprite()
+        {
+            Texture2D texture = new Texture2D(1, 1);
+            texture.SetPixel(0, 0, Color.white);
+            texture.Apply();
+            return Sprite.Create(texture, new Rect(0f, 0f, 1f, 1f), new Vector2(0.5f, 0.5f), 1f);
         }
 
         // ---------- 比较 ----------
@@ -112,7 +377,7 @@ namespace RatStatBorders
             }
 
             List<RatRecord> rats = Ranking.Collect(owned);
-            Ranking.Rank(rats);
+            Ranking.Rank(rats, _mode == BorderMode.AllTies);
 
             // 1. 撤掉已经不再需要的边框
             for (int i = _sets.Count - 1; i >= 0; i--)

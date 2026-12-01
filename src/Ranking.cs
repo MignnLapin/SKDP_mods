@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace RatStatBorders
@@ -62,15 +63,18 @@ namespace RatStatBorders
         }
 
         /// <summary>
-        /// 为每项数值、每个性别各选出一只最优个体，把项号记进 BestStats。
-        /// 公母分开比较，因此同一项最多有公、母两只老鼠拿到边框。
+        /// 为每项数值、每个性别选出最优个体，把项号记进 BestStats。
+        /// allTies=false 时每项每个性别只选一只（并列用其余数值/ID 决出）；
+        /// allTies=true 时把该项达到最高值的所有个体都标出来。
         /// </summary>
-        internal static void Rank(List<RatRecord> rats)
+        internal static void Rank(List<RatRecord> rats, bool allTies)
         {
             if (rats == null || rats.Count == 0) return;
 
             const int sexCount = 2;
             var best = new RatRecord[Stats.All.Length, sexCount];
+            var bestValue = new float[Stats.All.Length, sexCount];
+            var hasBest = new bool[Stats.All.Length, sexCount];
 
             for (int s = 0; s < Stats.All.Length; s++)
             {
@@ -80,16 +84,60 @@ namespace RatStatBorders
                     if (!candidate.Values[s].HasValue) continue;
 
                     int sex = (int)candidate.Sex;
+                    if (allTies)
+                    {
+                        UpdateTopValue(s, sex, candidate.Values[s].Value, bestValue, hasBest);
+                        continue;
+                    }
+
                     RatRecord incumbent = best[s, sex];
                     if (incumbent == null || Better(s, candidate, incumbent) > 0)
                         best[s, sex] = candidate;
                 }
+
+                if (!allTies) continue;
+
+                for (int sex = 0; sex < sexCount; sex++)
+                {
+                    if (!hasBest[s, sex]) continue;
+                    for (int i = 0; i < rats.Count; i++)
+                    {
+                        RatRecord candidate = rats[i];
+                        if ((int)candidate.Sex != sex || !candidate.Values[s].HasValue) continue;
+                        if (NearlyEqual(candidate.Values[s].Value, bestValue[s, sex]))
+                            candidate.BestStats.Add(s);
+                    }
+                }
             }
+
+            if (allTies) return;
 
             for (int s = 0; s < Stats.All.Length; s++)
                 for (int sex = 0; sex < sexCount; sex++)
                     if (best[s, sex] != null)
                         best[s, sex].BestStats.Add(s);
+        }
+
+        private static void UpdateTopValue(int statIndex, int sex, float value,
+                                           float[,] bestValue, bool[,] hasBest)
+        {
+            if (!hasBest[statIndex, sex])
+            {
+                bestValue[statIndex, sex] = value;
+                hasBest[statIndex, sex] = true;
+                return;
+            }
+
+            bool higher = Stats.All[statIndex].HigherIsBetter;
+            float current = bestValue[statIndex, sex];
+            if (higher ? value > current : value < current)
+                bestValue[statIndex, sex] = value;
+        }
+
+        private static bool NearlyEqual(float a, float b)
+        {
+            float scale = Math.Max(1f, Math.Max(Math.Abs(a), Math.Abs(b)));
+            return Math.Abs(a - b) <= 0.0001f * scale;
         }
 
         /// <summary>

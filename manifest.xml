@@ -3,8 +3,8 @@
   <ID>rat_stat_borders</ID>
   <Name>鼠鼠最优数值边框 / Rat Stat Borders</Name>
   <Author>RatStatBorders</Author>
-  <ModVersion>1.1.0</ModVersion>
-  <Description>公母分开比较所有存活老鼠的六项数值，在每项数值各自性别里最优的个体图标周围画上对应颜色的边框；同一只老鼠多项最优时，边框按上下分段着色。左上角按钮可开关功能。</Description>
+  <ModVersion>1.2.0</ModVersion>
+  <Description>公母分开比较所有存活老鼠的六项数值，在每项数值各自性别里最优的个体图标周围画上对应颜色的边框；同一只老鼠多项最优时，边框按上下分段着色。店铺墙壁上的按钮可切换“单只最优 / 全部并列最高 / 关闭”。</Description>
   <GameVersions>
     <Version>1.0.0</Version>
   </GameVersions>
