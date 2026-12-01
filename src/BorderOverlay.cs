@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace RatStatBorders
 {
@@ -38,6 +40,11 @@ namespace RatStatBorders
         private bool _dirty = true;
         private BorderMode _mode = BorderMode.Single;
 
+        private GameObject _buttonRoot;
+        private RectTransform _buttonRect;
+        private Image _buttonImage;
+        private Text _buttonText;
+
         internal void Initialize(ModLog log)
         {
             _log = log;
@@ -45,7 +52,11 @@ namespace RatStatBorders
 
         private void Update()
         {
-            if (!InStore())
+            EnsureButton();
+            bool inStore = InStore();
+            UpdateButton(inStore);
+
+            if (!inStore)
             {
                 if (_sets.Count > 0) DestroyAll();
                 _dirty = true;
@@ -74,35 +85,119 @@ namespace RatStatBorders
             }
         }
 
-        private void OnGUI()
+        // ---------- 墙壁按钮（uGUI，画在所有界面之上） ----------
+
+        private void EnsureButton()
         {
-            if (!InStore()) return;
+            if (_buttonRoot != null) return;
+
+            try
+            {
+                _buttonRoot = new GameObject("RatStatBorders_UI");
+                _buttonRoot.layer = 5; // UI
+                DontDestroyOnLoad(_buttonRoot);
+
+                Canvas canvas = _buttonRoot.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = 32000; // 盖在游戏界面上面
+                _buttonRoot.AddComponent<GraphicRaycaster>();
+
+                GameObject buttonGo = new GameObject("Button");
+                buttonGo.layer = 5;
+                _buttonRect = buttonGo.AddComponent<RectTransform>();
+                _buttonRect.SetParent(_buttonRoot.transform, false);
+                _buttonRect.anchorMin = _buttonRect.anchorMax = new Vector2(0f, 0f);
+                _buttonRect.pivot = new Vector2(0f, 0.5f);
+                _buttonRect.sizeDelta = new Vector2(150f, 38f);
+
+                _buttonImage = buttonGo.AddComponent<Image>();
+                _buttonImage.color = ModeColor(_mode);
+                _buttonImage.raycastTarget = true;
+
+                Button button = buttonGo.AddComponent<Button>();
+                button.targetGraphic = _buttonImage;
+                button.onClick.AddListener(OnButtonClick);
+
+                GameObject textGo = new GameObject("Label");
+                textGo.layer = 5;
+                RectTransform textRect = textGo.AddComponent<RectTransform>();
+                textRect.SetParent(_buttonRect, false);
+                textRect.anchorMin = Vector2.zero;
+                textRect.anchorMax = Vector2.one;
+                textRect.offsetMin = Vector2.zero;
+                textRect.offsetMax = Vector2.zero;
+
+                _buttonText = textGo.AddComponent<Text>();
+                _buttonText.font = LoadFont();
+                _buttonText.fontSize = 22;
+                _buttonText.alignment = TextAnchor.MiddleCenter;
+                _buttonText.color = new Color(0.05f, 0.05f, 0.05f);
+                _buttonText.raycastTarget = false;
+                _buttonText.text = ModeLabel(_mode);
+
+                _buttonRoot.SetActive(false);
+            }
+            catch (Exception ex)
+            {
+                Warn("button", ex);
+                _buttonRoot = null;
+            }
+        }
+
+        private void UpdateButton(bool inStore)
+        {
+            if (_buttonRoot == null) return;
+
+            if (_buttonRoot.activeSelf != inStore)
+                _buttonRoot.SetActive(inStore);
+            if (!inStore) return;
 
             Rect wall = WallScreenRect();
-            float scale = Mathf.Max(1f, Screen.height / 1080f);
-            float width = 132f * scale;
-            float height = 34f * scale;
+            _buttonRect.anchoredPosition = new Vector2(
+                wall.x + wall.width * 0.08f,
+                wall.y + wall.height * 0.78f);
+        }
 
-            float screenX = wall.x + wall.width * 0.08f;
-            float screenY = wall.y + wall.height * 0.78f;
+        private void OnButtonClick()
+        {
+            try
+            {
+                if (EventSystem.current != null)
+                    EventSystem.current.SetSelectedGameObject(null);
+            }
+            catch { }
 
-            // 屏幕坐标原点在左下，GUI 在左上
-            float guiX = screenX;
-            float guiY = Screen.height - screenY;
+            ToggleMode();
+        }
 
-            var rect = new Rect(guiX, guiY - height * 0.5f, width, height);
+        private void RefreshButton()
+        {
+            if (_buttonImage != null) _buttonImage.color = ModeColor(_mode);
+            if (_buttonText != null) _buttonText.text = ModeLabel(_mode);
+        }
 
-            Color previous = GUI.backgroundColor;
-            GUI.backgroundColor = ModeColor(_mode);
-            bool clicked = GUI.Button(rect, ModeLabel(_mode));
-            GUI.backgroundColor = previous;
+        private static Font LoadFont()
+        {
+            try
+            {
+                Font font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                if (font != null) return font;
+            }
+            catch { }
 
-            if (clicked) ToggleMode();
+            try { return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); }
+            catch { return null; }
         }
 
         private void OnDestroy()
         {
             DestroyAll();
+            if (_buttonRoot != null)
+            {
+                try { Destroy(_buttonRoot); }
+                catch { }
+                _buttonRoot = null;
+            }
         }
 
         /// <summary>店铺墙壁在屏幕上的矩形；取不到墙壁时退回游戏可视区域。</summary>
@@ -157,10 +252,16 @@ namespace RatStatBorders
                 catch { }
             }
 
-            if (right <= left || top <= bottom)
+            if (!Finite(left) || !Finite(bottom) || !Finite(right) || !Finite(top) ||
+                right <= left || top <= bottom || Screen.width <= 0 || Screen.height <= 0)
                 return new Rect(0f, 0f, Screen.width, Screen.height);
 
             return new Rect(left, bottom, right - left, top - bottom);
+        }
+
+        private static bool Finite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
         }
 
         private static bool InStore()
@@ -200,6 +301,8 @@ namespace RatStatBorders
             if (_mode == BorderMode.Single) _mode = BorderMode.AllTies;
             else if (_mode == BorderMode.AllTies) _mode = BorderMode.Off;
             else _mode = BorderMode.Single;
+
+            RefreshButton();
 
             if (_mode == BorderMode.Off)
             {
