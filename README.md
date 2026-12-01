@@ -19,10 +19,11 @@
 - 每项数值在公鼠、母鼠里各选一只，所以同一项最多有两块边框（一公一母）。
 - 同一只老鼠有多项最优时，边框按上表顺序从上到下分成多条色带。
 - 老鼠死亡或不再是最优后，边框会自动撤掉；新出生/买入的老鼠最多约 2 秒内参与比较。
-- 功能开关在游戏的模组设置里（主菜单 Mods → 本模组 → 设置），有两个中文选项：
+- 功能开关在游戏正式的**选项 → 游戏设置**里（不是模组设置），有两个中文选项：
   - **启用最优边框**：默认开启；关闭后立刻撤掉所有边框；
   - **并列最高全部显示**：默认关闭；开启后每项达到最高值的所有老鼠都标出来（并列的全部显示），
     关闭时每项每个性别只标一只。
+- 选项在点“应用”后生效，并会记住上次的选择。
 
 ## 并列时怎么选
 
@@ -64,6 +65,6 @@ bin/Release/netstandard2.1/RatStatBorders.dll
   包括笼子、背包、仓库等处的老鼠。
 - 边框画在物品图标上；只有当前界面上可见的个体才会出现边框，放在关闭窗口里的老鼠只参与比较。
 - 边框是运行时创建的额外渲染节点，不修改存档、不修改物品数值。
-- 设置项用游戏官方 `ModConfig`，存在 `ModConfigs/RatStatBorders.json`，在模组设置窗口里即时生效。
-- 依赖游戏类型：`ModConfig`、`HusbandryHelper`、`GeneticHelper`、`EmporiumEntry`、`GameItemElement`、`TreeNodeRender`。
+- 选项用游戏正式接口 `ModHelper.AddGameOptionToggle` 注册到“选项 → 游戏设置”，值用 `PlayerPrefs` 保存。
+- 依赖游戏类型：`ModHelper`、`GameOptionRegistry`、`HusbandryHelper`、`GeneticHelper`、`EmporiumEntry`、`GameItemElement`、`TreeNodeRender`。
   如果游戏大版本改了这些类型，需要相应更新。

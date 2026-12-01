@@ -33,11 +33,10 @@ namespace RatStatBorders
         internal void Initialize(ModLog log)
         {
             _log = log;
-            if (Settings.Enabled != null) Settings.Enabled.OnChanged += OnSettingChanged;
-            if (Settings.ShowAllTies != null) Settings.ShowAllTies.OnChanged += OnSettingChanged;
+            Settings.Changed += OnSettingsChanged;
         }
 
-        private void OnSettingChanged(bool value)
+        private void OnSettingsChanged()
         {
             if (!Settings.IsEnabled)
             {
@@ -87,8 +86,7 @@ namespace RatStatBorders
 
         private void OnDestroy()
         {
-            if (Settings.Enabled != null) Settings.Enabled.OnChanged -= OnSettingChanged;
-            if (Settings.ShowAllTies != null) Settings.ShowAllTies.OnChanged -= OnSettingChanged;
+            Settings.Changed -= OnSettingsChanged;
             DestroyAll();
         }
 
