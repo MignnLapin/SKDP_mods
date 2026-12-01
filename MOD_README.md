@@ -64,7 +64,7 @@ bin/Release/netstandard2.1/RatStatBorders.dll
   包括笼子、背包、仓库等处的老鼠。
 - 边框画在物品图标上；只有当前界面上可见的个体才会出现边框，放在关闭窗口里的老鼠只参与比较。
 - 边框是运行时创建的额外渲染节点，不修改存档、不修改物品数值。
-- 按钮是挂在 `StoreUIManager.wallRenderer`（店铺墙壁）上的世界空间对象，会随墙壁位置显示；
-  不会存进存档，离开店铺时自动隐藏。
+- 按钮会按 `StoreUIManager.wallRenderer`（店铺墙壁）在屏幕上的位置，锚定到墙壁可见区域的上半部；
+  取不到墙壁时退回游戏可视区域左上角。按钮不会存进存档，离开店铺时自动隐藏。
 - 依赖游戏类型：`HusbandryHelper`、`GeneticHelper`、`EmporiumEntry`、`GameItemElement`、`TreeNodeRender`、`StoreUIManager`。
   如果游戏大版本改了这些类型，需要相应更新。
