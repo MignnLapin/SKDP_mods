@@ -114,9 +114,8 @@ namespace RatStatBorders
                 _buttonImage.color = ModeColor(_mode);
                 _buttonImage.raycastTarget = true;
 
-                Button button = buttonGo.AddComponent<Button>();
-                button.targetGraphic = _buttonImage;
-                button.onClick.AddListener(OnButtonClick);
+                WallButtonClick click = buttonGo.AddComponent<WallButtonClick>();
+                click.OnClick = OnButtonClick;
 
                 GameObject textGo = new GameObject("Label");
                 textGo.layer = 5;
@@ -160,13 +159,6 @@ namespace RatStatBorders
 
         private void OnButtonClick()
         {
-            try
-            {
-                if (EventSystem.current != null)
-                    EventSystem.current.SetSelectedGameObject(null);
-            }
-            catch { }
-
             ToggleMode();
         }
 
@@ -605,6 +597,20 @@ namespace RatStatBorders
                 if (_log != null)
                     _log.Warning(where + ": " + ex.GetType().Name + ": " + ex.Message);
             }
+            catch { }
+        }
+    }
+
+    /// <summary>只负责接 uGUI 的点击事件，避免依赖 Button/UnityEvent 的具体实现。</summary>
+    internal sealed class WallButtonClick : MonoBehaviour, IPointerClickHandler
+    {
+        internal Action OnClick;
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            Action callback = OnClick;
+            if (callback == null) return;
+            try { callback(); }
             catch { }
         }
     }
