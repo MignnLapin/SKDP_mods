@@ -15,6 +15,7 @@ namespace RatStatBorders
         public void Init(ModManifest manifest)
         {
             _log = new ModLog(manifest);
+            Settings.Init(manifest.ID, _log);
         }
 
         public void OnEnable()

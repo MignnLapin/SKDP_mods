@@ -1,24 +1,15 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.UI;
 
 namespace RatStatBorders
 {
     /// <summary>
     /// 每两秒重新比较一次所有存活老鼠（公母分开），并在每只“某项最优”的老鼠图标周围画边框。
-    /// 按钮锚定在店铺墙壁在屏幕上的位置，循环切换 单只最优 / 全部并列最高 / 关闭。
+    /// 开关和“并列最高全部显示”放在游戏设置（ModConfig）里，不再放屏幕按钮。
     /// </summary>
     public sealed class BorderOverlay : MonoBehaviour
     {
-        private enum BorderMode
-        {
-            Single = 0,
-            AllTies = 1,
-            Off = 2,
-        }
-
         private const float ScanInterval = 2.0f;    // 重新比较的间隔
         private const float PlaceInterval = 0.15f;  // 跟随图标位置刷新的间隔
         private const float Thickness = 3f;         // 边框粗细（屏幕像素）
@@ -38,32 +29,41 @@ namespace RatStatBorders
         private float _scanTimer;
         private float _placeTimer;
         private bool _dirty = true;
-        private BorderMode _mode = BorderMode.Single;
-
-        private GameObject _buttonRoot;
-        private RectTransform _buttonRect;
-        private Image _buttonImage;
-        private Text _buttonText;
 
         internal void Initialize(ModLog log)
         {
             _log = log;
+            if (Settings.Enabled != null) Settings.Enabled.OnChanged += OnSettingChanged;
+            if (Settings.ShowAllTies != null) Settings.ShowAllTies.OnChanged += OnSettingChanged;
+        }
+
+        private void OnSettingChanged(bool value)
+        {
+            if (!Settings.IsEnabled)
+            {
+                _dirty = false;
+                DestroyAll();
+            }
+            else
+            {
+                _dirty = true;
+            }
         }
 
         private void Update()
         {
-            EnsureButton();
-            bool inStore = InStore();
-            UpdateButton(inStore);
-
-            if (!inStore)
+            if (!InStore())
             {
                 if (_sets.Count > 0) DestroyAll();
                 _dirty = true;
                 return;
             }
 
-            if (_mode == BorderMode.Off) return;
+            if (!Settings.IsEnabled)
+            {
+                if (_sets.Count > 0) DestroyAll();
+                return;
+            }
 
             float dt = Time.unscaledDeltaTime;
             _scanTimer += dt;
@@ -85,239 +85,17 @@ namespace RatStatBorders
             }
         }
 
-        // ---------- 墙壁按钮（uGUI，画在所有界面之上） ----------
-
-        private void EnsureButton()
-        {
-            if (_buttonRoot != null) return;
-
-            try
-            {
-                _buttonRoot = new GameObject("RatStatBorders_UI");
-                _buttonRoot.layer = 5; // UI
-                DontDestroyOnLoad(_buttonRoot);
-
-                Canvas canvas = _buttonRoot.AddComponent<Canvas>();
-                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                canvas.sortingOrder = 32000; // 盖在游戏界面上面
-                _buttonRoot.AddComponent<GraphicRaycaster>();
-
-                GameObject buttonGo = new GameObject("Button");
-                buttonGo.layer = 5;
-                _buttonRect = buttonGo.AddComponent<RectTransform>();
-                _buttonRect.SetParent(_buttonRoot.transform, false);
-                _buttonRect.anchorMin = _buttonRect.anchorMax = new Vector2(0f, 0f);
-                _buttonRect.pivot = new Vector2(0f, 0.5f);
-                _buttonRect.sizeDelta = new Vector2(150f, 38f);
-
-                _buttonImage = buttonGo.AddComponent<Image>();
-                _buttonImage.color = ModeColor(_mode);
-                _buttonImage.raycastTarget = true;
-
-                WallButtonClick click = buttonGo.AddComponent<WallButtonClick>();
-                click.OnClick = OnButtonClick;
-
-                GameObject textGo = new GameObject("Label");
-                textGo.layer = 5;
-                RectTransform textRect = textGo.AddComponent<RectTransform>();
-                textRect.SetParent(_buttonRect, false);
-                textRect.anchorMin = Vector2.zero;
-                textRect.anchorMax = Vector2.one;
-                textRect.offsetMin = Vector2.zero;
-                textRect.offsetMax = Vector2.zero;
-
-                _buttonText = textGo.AddComponent<Text>();
-                _buttonText.font = LoadFont();
-                _buttonText.fontSize = 22;
-                _buttonText.alignment = TextAnchor.MiddleCenter;
-                _buttonText.color = new Color(0.05f, 0.05f, 0.05f);
-                _buttonText.raycastTarget = false;
-                _buttonText.text = ModeLabel(_mode);
-
-                _buttonRoot.SetActive(false);
-            }
-            catch (Exception ex)
-            {
-                Warn("button", ex);
-                _buttonRoot = null;
-            }
-        }
-
-        private void UpdateButton(bool inStore)
-        {
-            if (_buttonRoot == null) return;
-
-            if (_buttonRoot.activeSelf != inStore)
-                _buttonRoot.SetActive(inStore);
-            if (!inStore) return;
-
-            Rect wall = WallScreenRect();
-            _buttonRect.anchoredPosition = new Vector2(
-                wall.x + wall.width * 0.08f,
-                wall.y + wall.height * 0.78f);
-        }
-
-        private void OnButtonClick()
-        {
-            ToggleMode();
-        }
-
-        private void RefreshButton()
-        {
-            if (_buttonImage != null) _buttonImage.color = ModeColor(_mode);
-            if (_buttonText != null) _buttonText.text = ModeLabel(_mode);
-        }
-
-        private static Font LoadFont()
-        {
-            try
-            {
-                Font font = Resources.GetBuiltinResource<Font>("Arial.ttf");
-                if (font != null) return font;
-            }
-            catch { }
-
-            try { return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"); }
-            catch { return null; }
-        }
-
         private void OnDestroy()
         {
+            if (Settings.Enabled != null) Settings.Enabled.OnChanged -= OnSettingChanged;
+            if (Settings.ShowAllTies != null) Settings.ShowAllTies.OnChanged -= OnSettingChanged;
             DestroyAll();
-            if (_buttonRoot != null)
-            {
-                try { Destroy(_buttonRoot); }
-                catch { }
-                _buttonRoot = null;
-            }
-        }
-
-        /// <summary>店铺墙壁在屏幕上的矩形；取不到墙壁时退回游戏可视区域。</summary>
-        private static Rect WallScreenRect()
-        {
-            float left = 0f, bottom = 0f, right = Screen.width, top = Screen.height;
-
-            try
-            {
-                int x = LetterboxManager.GameAreaX;
-                int y = LetterboxManager.GameAreaY;
-                int w = LetterboxManager.GameAreaWidth;
-                int h = LetterboxManager.GameAreaHeight;
-                if (w > 0 && h > 0)
-                {
-                    left = x;
-                    bottom = y;
-                    right = x + w;
-                    top = y + h;
-                }
-            }
-            catch { }
-
-            SpriteRenderer wall = GetWall();
-            Camera camera = GetCamera();
-            if (wall != null && camera != null)
-            {
-                try
-                {
-                    Bounds bounds = wall.bounds;
-                    Vector3[] points =
-                    {
-                        camera.WorldToScreenPoint(new Vector3(bounds.min.x, bounds.min.y, bounds.center.z)),
-                        camera.WorldToScreenPoint(new Vector3(bounds.min.x, bounds.max.y, bounds.center.z)),
-                        camera.WorldToScreenPoint(new Vector3(bounds.max.x, bounds.min.y, bounds.center.z)),
-                        camera.WorldToScreenPoint(new Vector3(bounds.max.x, bounds.max.y, bounds.center.z)),
-                    };
-
-                    if (points[0].z > 0f && points[1].z > 0f && points[2].z > 0f && points[3].z > 0f)
-                    {
-                        float minX = Mathf.Min(Mathf.Min(points[0].x, points[1].x), Mathf.Min(points[2].x, points[3].x));
-                        float maxX = Mathf.Max(Mathf.Max(points[0].x, points[1].x), Mathf.Max(points[2].x, points[3].x));
-                        float minY = Mathf.Min(Mathf.Min(points[0].y, points[1].y), Mathf.Min(points[2].y, points[3].y));
-                        float maxY = Mathf.Max(Mathf.Max(points[0].y, points[1].y), Mathf.Max(points[2].y, points[3].y));
-
-                        left = Mathf.Max(left, minX);
-                        right = Mathf.Min(right, maxX);
-                        bottom = Mathf.Max(bottom, minY);
-                        top = Mathf.Min(top, maxY);
-                    }
-                }
-                catch { }
-            }
-
-            if (!Finite(left) || !Finite(bottom) || !Finite(right) || !Finite(top) ||
-                right <= left || top <= bottom || Screen.width <= 0 || Screen.height <= 0)
-                return new Rect(0f, 0f, Screen.width, Screen.height);
-
-            return new Rect(left, bottom, right - left, top - bottom);
-        }
-
-        private static bool Finite(float value)
-        {
-            return !float.IsNaN(value) && !float.IsInfinity(value);
         }
 
         private static bool InStore()
         {
-            // 只要进入了存档（EmporiumEntry 存在）就显示按钮；墙壁取不到时退回可视区域
             try { return EmporiumEntry.Instance != null; }
             catch { return false; }
-        }
-
-        private static SpriteRenderer GetWall()
-        {
-            try
-            {
-                StoreUIManager manager = StoreUIManager.Instance;
-                return manager != null ? manager.wallRenderer : null;
-            }
-            catch { return null; }
-        }
-
-        private static Camera GetCamera()
-        {
-            Camera camera = Camera.main;
-            if (camera != null) return camera;
-
-            try
-            {
-                Camera[] cameras = Camera.allCameras;
-                if (cameras != null && cameras.Length > 0) return cameras[0];
-            }
-            catch { }
-
-            return null;
-        }
-
-        private void ToggleMode()
-        {
-            if (_mode == BorderMode.Single) _mode = BorderMode.AllTies;
-            else if (_mode == BorderMode.AllTies) _mode = BorderMode.Off;
-            else _mode = BorderMode.Single;
-
-            RefreshButton();
-
-            if (_mode == BorderMode.Off)
-            {
-                _dirty = false;
-                DestroyAll();
-            }
-            else
-            {
-                _dirty = true;
-            }
-        }
-
-        private static string ModeLabel(BorderMode mode)
-        {
-            if (mode == BorderMode.Off) return "OFF";
-            return mode == BorderMode.AllTies ? "ALL" : "BEST";
-        }
-
-        private static Color ModeColor(BorderMode mode)
-        {
-            if (mode == BorderMode.Off) return new Color(0.75f, 0.75f, 0.75f);
-            if (mode == BorderMode.AllTies) return new Color(0.98f, 0.82f, 0.20f);
-            return new Color(0.25f, 0.85f, 0.40f);
         }
 
         // ---------- 比较 ----------
@@ -345,7 +123,7 @@ namespace RatStatBorders
             }
 
             List<RatRecord> rats = Ranking.Collect(owned);
-            Ranking.Rank(rats, _mode == BorderMode.AllTies);
+            Ranking.Rank(rats, Settings.ShowAllTiesEnabled);
 
             // 1. 撤掉已经不再需要的边框
             for (int i = _sets.Count - 1; i >= 0; i--)
@@ -597,20 +375,6 @@ namespace RatStatBorders
                 if (_log != null)
                     _log.Warning(where + ": " + ex.GetType().Name + ": " + ex.Message);
             }
-            catch { }
-        }
-    }
-
-    /// <summary>只负责接 uGUI 的点击事件，避免依赖 Button/UnityEvent 的具体实现。</summary>
-    internal sealed class WallButtonClick : MonoBehaviour, IPointerClickHandler
-    {
-        internal Action OnClick;
-
-        public void OnPointerClick(PointerEventData eventData)
-        {
-            Action callback = OnClick;
-            if (callback == null) return;
-            try { callback(); }
             catch { }
         }
     }
